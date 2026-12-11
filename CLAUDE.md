@@ -2212,6 +2212,31 @@ live listing and read the `[analyze]` log lines**, because each of the last thre
 schema changes broke the output in a new way that `tsc` and the unit checks
 could not see.
 
+**A full report is THREE requests at once: outside, inside, site.** One request
+writing ~60 findings in a row was nearly all of the 3–5 minutes a report took.
+`ANALYSIS_PARTS` in analyze.ts splits it by what each part looks at: the outside
+of the building (Exterior, Garage, Outdoor & grounds), the inside (Kitchen,
+Bathroom, Living areas, Bedrooms) and the site (Location, Land, Legal). Each is
+told what the others are doing; `mergeParts()` keeps only each part's own items,
+pools edited photos and photo gaps from the two building parts, and takes each
+whole-property field from the part that owns it. Measured on a live listing
+(11 December 2026): analysis 143 s against 212–236 s as one request, the inside
+part the slowest. **Every part sees every photo**, because no part knows in
+advance which photo shows its items, so a report now sends the photos three
+times and costs somewhat more. Bare land and inspection-scoped runs stay one
+request. The account's limits (checked the same day: 10M input tokens a minute)
+leave room to split further if the inside part needs it.
+
+**OneRoof dropped the page's `<h1>` (seen 11 December 2026).** The suburb rule
+that read "street, suburb, district" off it stopped firing, so West Coast
+listings went back to "Westland" as the suburb, LINZ could not find the
+address, and reports lost title, boundary, zoning and aerial with no error.
+`suburbFromOneRoofUrl()` reads the suburb from the listing URL
+(`/property/west-coast/hokitika/…`) instead. The price and room counts on CURRENT
+listings still parse; a listing that has come off the market serves OneRoof's
+property PROFILE instead (no asking price, no description, an estimate shown as
+`price`), so never test the scraper on an old URL and read its gaps as a bug.
+
 **`/api/analyze` answers a full analysis as a heartbeat stream, always HTTP 200.**
 A report takes three to five minutes and used to arrive as one JSON body with
 nothing sent before it. A Cloudflare tunnel cut every run at about two minutes

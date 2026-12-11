@@ -373,6 +373,20 @@ export async function scrapeGeneric(url: string, portal: SupportedPortal): Promi
     }
   }
 
+  // OneRoof dropped the <h1> (seen 11 December 2026), so the heading rule above
+  // stopped firing and every West Coast listing went back to "Westland" as its
+  // suburb. LINZ cannot find "172 Park Street, Westland", so the report lost
+  // its title, its boundary, its zoning and its aerial view without an error.
+  // The listing's own URL still names the suburb: /property/west-coast/hokitika/…
+  if (portal === "oneroof") {
+    const fromUrl = suburbFromOneRoofUrl(url);
+    if (fromUrl && fromUrl.toLowerCase() !== (listing.suburb ?? "").toLowerCase() && fromUrl.toLowerCase() !== (listing.region ?? "").toLowerCase()) {
+      const district = listing.suburb;
+      listing.suburb = fromUrl;
+      if (district && (!listing.city || listing.city === listing.region)) listing.city = district;
+    }
+  }
+
   // The BODY, not just the headline. OneRoof's JSON-LD description is the
   // marketing title alone ("A Smart Move in Central Hokitika") — so the analysis
   // was handed six words and never saw the paragraph stating this house has had
@@ -464,6 +478,21 @@ function longestParagraphBlock($: cheerio.CheerioAPI): string | null {
 }
 
 /** The text inside the page's first <h1> — the property address on every portal. */
+/**
+ * The suburb in a OneRoof listing URL — `/property/west-coast/hokitika/172-park-street/L0mT8`
+ * gives "Hokitika", `/property/auckland/mount-eden/…` gives "Mount Eden". Null
+ * when the URL isn't shaped like that, so it can never invent a place.
+ */
+export function suburbFromOneRoofUrl(url: string): string | null {
+  const m = url.match(/oneroof\.co\.nz\/property\/([a-z0-9-]+)\/([a-z0-9-]+)\/[a-z0-9-]+\/[A-Za-z0-9]+\/?(?:[?#]|$)/);
+  if (!m || m[2] === m[1]) return null;
+  return m[2]
+    .split("-")
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+}
+
 function headingText(html: string): string {
   const m = html.match(/<h1[^>]*>([\s\S]{0,200}?)<\/h1>/i);
   return m ? m[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : "";

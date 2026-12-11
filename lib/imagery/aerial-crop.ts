@@ -23,7 +23,10 @@ const BLANK_TILE_BYTES = 1000;
 /** Most of the picture must be real imagery, or it isn't worth showing. */
 const MIN_REAL_SHARE = 0.75;
 const MAX_OUTPUT_PX = 1024;
-const TIMEOUT_MS = 8000;
+// Generous on purpose: it runs beside the listing-photo downloads, which take
+// about this long anyway, so waiting here costs the report nothing. At 8s it
+// lost the race with 19 photo downloads and the aerial silently went missing.
+const TIMEOUT_MS = 20000;
 
 async function fetchTile(z: number, x: number, y: number, key: string, signal: AbortSignal): Promise<Buffer | null> {
   try {
@@ -90,6 +93,7 @@ export async function fetchAerialCrop(site: SiteGeometry | null | undefined): Pr
       const out = await render(plan, key, ctrl.signal);
       if (out) return out;
     }
+    console.warn(`[aerial] no usable imagery${ctrl.signal.aborted ? ` within ${TIMEOUT_MS / 1000}s` : ""}; report goes without an aerial view`);
     return null;
   } catch (err) {
     console.warn("[aerial] crop failed:", (err as Error)?.message);

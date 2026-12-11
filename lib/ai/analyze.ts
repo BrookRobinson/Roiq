@@ -793,7 +793,8 @@ function buildUserMessage(
   labelled?: boolean,
   onlyIds?: Set<string>,
   landOnly?: boolean,
-  aerialNumber?: number
+  aerialNumber?: number,
+  part?: AnalysisPart
 ): string {
   const facts = formatFacts(listing);
   const photoLine =
@@ -813,15 +814,97 @@ PHOTOS
 ${photoLine}
 
 SUB-ITEMS TO ASSESS (use these exact ids)
-${checklistText(inspections, onlyIds)}
+${checklistText(inspections, onlyIds ?? (part ? partScope(part) : undefined))}
 
 ${
     onlyIds
       ? `This is the REMAINING part of an analysis that ran out of output room. Assess ONLY the ${onlyIds.size} sub-item id(s) listed above — do not repeat any others. Keep each ai_summary to two or three sentences so the whole set fits in one response. Still return property_context, extra_dwellings and information_gaps for the property as a whole.`
       : landOnly
       ? "THIS PROPERTY IS BARE LAND. There is no house on it and the photographs show an empty site — do NOT assess, score, describe or infer any building, roof, kitchen, bathroom, interior or fit-out, and do not return any sub-item outside the Land and Legal lists above. Assess the SITE from the photographs: contour and slope, how much of it is usable, shape, orientation and sun, road frontage and access, vegetation and existing planting, services at the boundary, and anything visible that would affect building on it. On the Legal side assess only what applies to a title with no dwelling — title type, easements and covenants, LIM flags and encumbrances — and leave weathertightness, body corporate and consents for structures alone unless a structure is genuinely visible. Return property_context, add any EXISTING structure (a shed, a barn) to extra_dwellings, and any unknowns to information_gaps."
+      : part
+      ? PARTS[part].instruction
       : "Assess every non-conditional sub-item across all four inspections. Include a conditional sub-item only if it is genuinely present. Return property_context, add any separate dwellings to extra_dwellings, and any unknowns to information_gaps."
   }`;
+}
+
+// ── the three parts of a full analysis ──────────────────────────────────────
+//
+// A full report used to be ONE request writing all ~60 findings in a row, and
+// that writing is nearly all of the 3–5 minutes a report takes. It now goes as
+// three requests at the same time, split by what each looks at: the OUTSIDE of
+// the building, the INSIDE, and the SITE (location, land and legal). The report
+// takes about as long as the slowest part. Each request is told what the others
+// are doing, so none repeats them. Every part sees every photo: a part never
+// knows in advance which photo shows its items.
+export type AnalysisPart = "outside" | "inside" | "site";
+
+export const ANALYSIS_PARTS: AnalysisPart[] = ["outside", "inside", "site"];
+
+interface PartSpec {
+  inspections: Inspection[];
+  /** Improvements categories in this part; absent = the whole inspections. */
+  categories?: string[];
+  instruction: string;
+}
+
+const PARTS: Record<AnalysisPart, PartSpec> = {
+  outside: {
+    inspections: ["improvements"],
+    categories: ["Exterior", "Garage", "Outdoor & grounds"],
+    instruction:
+      "This request covers ONLY the outside of the building listed above: the exterior, the garage, outbuildings and the grounds. Two other requests are assessing the interior rooms, and the Location, Land and Legal items, at the same time, so do not return any of those. Assess every non-conditional sub-item listed; include a conditional one only if it is genuinely present. Return edited_photos for ANY photo that looks digitally altered (inside or out), photo_gaps for what the photos avoid on the OUTSIDE of the house and the section, any separate dwellings or structures in extra_dwellings, property_context (chimney, solar, pool, retaining walls, cross-lease sharing), and unknowns about the outside in information_gaps.",
+  },
+  inside: {
+    inspections: ["improvements"],
+    categories: ["Kitchen", "Bathroom", "Living areas", "Bedrooms"],
+    instruction:
+      "This request covers ONLY the interior rooms listed above: kitchen, bathrooms, living areas and bedrooms. Two other requests are assessing the outside of the building, and the Location, Land and Legal items, at the same time, so do not return any of those. Assess every non-conditional sub-item listed; include a conditional one only if it is genuinely present. Return edited_photos for ANY photo that looks digitally altered (inside or out), photo_gaps for what the photos avoid INSIDE the house, property_context.healthy_homes, and unknowns about the interior in information_gaps. Return extra_dwellings empty: the outside request handles those.",
+  },
+  site: {
+    inspections: ["location", "land", "legal"],
+    instruction:
+      "This request covers ONLY the Location, Land and Legal sub-items listed above. Two other requests are assessing the building itself, inside and out, from the same photos at the same time, so do not return any Improvements sub-item. Use the photos for what they show about the site, the surroundings and the legal items (the cladding and era behind weathertightness, a structure that might need a consent). Return edited_photos and photo_gaps as EMPTY arrays and extra_dwellings empty: the other requests handle those. Return property_context (title type, retaining walls, cross-lease sharing and the rest), location_penalties, and unknowns about the title, land and location in information_gaps.",
+  },
+};
+
+/** The item ids a part covers. */
+export function partScope(part: AnalysisPart): Set<string> {
+  const spec = PARTS[part];
+  return new Set(
+    SCORING_MODEL.filter(
+      (i) => spec.inspections.includes(i.inspection) && (!spec.categories || spec.categories.includes(i.category))
+    ).map((i) => i.id)
+  );
+}
+
+/**
+ * One analysis from the parts. Each part keeps only its own items (a stray item
+ * from another part's list is dropped, so two parts can never disagree about
+ * one item). Edited photos and photo gaps are pooled: the same photo or area
+ * named twice is collapsed later by normEditedPhotos / normPhotoGaps. The
+ * whole-property fields come from the part that owns them.
+ */
+export function mergeParts(parts: Record<AnalysisPart, RawAnalysis>): RawAnalysis {
+  const own = (part: AnalysisPart) => {
+    const scope = partScope(part);
+    return (parts[part].sub_items ?? []).filter((x) => x && scope.has(x.id));
+  };
+  // Later parts win a property_context field: the site first, then outside,
+  // then inside (healthy_homes is read from the rooms).
+  const context: Record<string, unknown> = {};
+  for (const part of ["site", "outside", "inside"] as const) {
+    for (const [k, v] of Object.entries(parts[part].property_context ?? {})) if (v !== undefined) context[k] = v;
+  }
+  const firstNonEmpty = <T,>(...lists: (T[] | undefined)[]): T[] => lists.find((l) => l && l.length > 0) ?? [];
+  return {
+    edited_photos: [...(parts.outside.edited_photos ?? []), ...(parts.inside.edited_photos ?? [])],
+    photo_gaps: [...(parts.outside.photo_gaps ?? []), ...(parts.inside.photo_gaps ?? [])],
+    sub_items: [...own("outside"), ...own("inside"), ...own("site")],
+    property_context: Object.keys(context).length ? (context as RawAnalysis["property_context"]) : undefined,
+    extra_dwellings: firstNonEmpty(parts.outside.extra_dwellings, parts.inside.extra_dwellings, parts.site.extra_dwellings),
+    information_gaps: ANALYSIS_PARTS.flatMap((p) => parts[p].information_gaps ?? []),
+    location_penalties: firstNonEmpty(parts.site.location_penalties, parts.outside.location_penalties),
+  };
 }
 
 // ── main entry point ───────────────────────────────────────────────────────
@@ -908,12 +991,13 @@ async function callAnalysis(
   photoLabels?: string[],
   onlyIds?: Set<string>,
   landOnly?: boolean,
-  aerialNumber?: number
+  aerialNumber?: number,
+  part?: AnalysisPart
 ): Promise<{ raw: RawAnalysis; truncated: boolean }> {
   const listingPhotos = images.filter((i) => i.number !== aerialNumber).length;
   const content: Anthropic.ContentBlockParam[] = [
     ...base64ImageContent(images, photoLabels, aerialNumber),
-    { type: "text", text: buildUserMessage(listing, listingPhotos, inspections, !!photoLabels?.length, onlyIds, landOnly, aerialNumber) },
+    { type: "text", text: buildUserMessage(listing, listingPhotos, inspections, !!photoLabels?.length, onlyIds, landOnly, aerialNumber, part) },
   ];
 
   // Stream and assemble the final message. A full report at this max_tokens
@@ -966,19 +1050,22 @@ async function runClaude(
   inspections?: Inspection[],
   photoLabels?: string[],
   landOnly?: boolean,
-  aerialNumber?: number
+  aerialNumber?: number,
+  part?: AnalysisPart
 ): Promise<RawAnalysis> {
   const client = getAnthropic();
-  const requested = new Set(
-    (inspections ? SCORING_MODEL.filter((i) => inspections.includes(i.inspection)) : SCORING_MODEL).map((i) => i.id)
-  );
+  const requested = part
+    ? partScope(part)
+    : new Set(
+        (inspections ? SCORING_MODEL.filter((i) => inspections.includes(i.inspection)) : SCORING_MODEL).map((i) => i.id)
+      );
 
   const merged: RawAnalysis = { sub_items: [] };
   const seen = new Set<string>();
   let onlyIds: Set<string> | undefined;
 
   for (let attempt = 0; ; attempt++) {
-    const { raw, truncated } = await callAnalysis(client, listing, images, inspections, photoLabels, onlyIds, landOnly, aerialNumber);
+    const { raw, truncated } = await callAnalysis(client, listing, images, inspections, photoLabels, onlyIds, landOnly, aerialNumber, part);
     mergeAnalysis(merged, raw, seen);
 
     // Conditional items the model deliberately skipped land in `missing` too;
@@ -1137,7 +1224,24 @@ export async function analyseProperty(
   const inspections: Inspection[] | undefined = opts?.landOnly
     ? ["land", "legal"]
     : opts?.inspections;
-  const raw = await runClaude(listing, images, inspections, opts?.photoLabels, opts?.landOnly, aerialNumber);
+  // A full report goes as three requests at once (see AnalysisPart). A
+  // bare-land report and a run scoped to chosen inspections stay as one.
+  const started = Date.now();
+  let raw: RawAnalysis;
+  if (inspections) {
+    raw = await runClaude(listing, images, inspections, opts?.photoLabels, opts?.landOnly, aerialNumber);
+  } else {
+    const results = await Promise.all(
+      ANALYSIS_PARTS.map((part) =>
+        runClaude(listing, images, PARTS[part].inspections, opts?.photoLabels, false, aerialNumber, part).then((r) => {
+          console.info(`[analyze] ${part} part finished in ${Math.round((Date.now() - started) / 1000)}s`);
+          return r;
+        })
+      )
+    );
+    raw = mergeParts({ outside: results[0], inside: results[1], site: results[2] });
+  }
+  console.info(`[analyze] analysis finished in ${Math.round((Date.now() - started) / 1000)}s`);
   const result = assembleResult(raw, listing, listingImages.length, inspections);
   const market = await marketP;
   const suburbValue = await suburbP;
