@@ -181,6 +181,7 @@ export async function POST(req: NextRequest) {
             askingPrice: listing.askingPrice ?? null,
             photoUrls: listing.photoUrls ?? [],
             caller: { userId: authUser?.id ?? null, ownerKey },
+            hasPublicRecord: !!listing.linz,
           })
         : null;
 

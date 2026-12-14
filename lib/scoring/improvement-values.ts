@@ -30,7 +30,7 @@ import { SCORING_MODEL } from "./model";
 import { SPEC_MULTIPLIER, conditionFactor } from "./valuation";
 import { effectiveAge, componentAge, shellLifeRemaining, actionFor, SHELL_LIFE_YEARS, SHELL_RESIDUAL, type EffectiveAge, type Action } from "./depreciation.ts";
 import { valueItem, isItemWithheld } from "./item-value.ts";
-import { valueRoof, roofMaterialFromText, isWithheld as isRoofWithheld } from "./roof-value.ts";
+import { valueRoof, roofMaterialFor, isWithheld as isRoofWithheld } from "./roof-value.ts";
 import type { SpecTier, SubItem, ShowerType, FloorType } from "@/lib/property-tab/types";
 
 /** How a component's base cost scales to THIS property. */
@@ -500,7 +500,7 @@ export function valueImprovementItems(args: {
 
     if (id === "ext_roof") {
       const r = valueRoof({
-        material: roofMaterialFromText(args.roof?.material ?? s.material),
+        material: roofMaterialFor(args.roof?.material ?? s.material, [...(s.conditionEvidence ?? []), s.aiSummary]),
         footprintM2: args.roof?.footprintM2 ?? null,
         pitchDegrees: args.roof?.pitchDegrees ?? null,
         roofForm: args.roof?.roofForm ?? null,

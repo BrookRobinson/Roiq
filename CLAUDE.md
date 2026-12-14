@@ -2260,6 +2260,23 @@ homes" card can't lend the subject its text. **`/api/scrape` does not run the
 LINZ lookup**; only the analyse flow (`resolveListing`) does, so a missing
 `linz` on a scrape result is not a LINZ failure.
 
+**The roof's material falls back to its own evidence, and only one rule reads
+it.** The outside analysis part once returned no `material` on any of its 18
+items (6 West Drive, 14 December 2026), and the roof card read "Not valued"
+beside evidence saying "long-run corrugated steel". `roofMaterialFor()` takes
+the field when present and otherwise the roof's evidence text, counting it only
+when exactly ONE material is named. The card (RealReportView) and the headline
+(improvement-values) both call it, so they can't disagree. The part
+instructions now ask for `material` on every visible item.
+
+**A run-together OneRoof address is retried at LINZ as the street alone.**
+OneRoof stores "6 West Drive Arahura Valley" in every field it has, LINZ can't
+match it, and the report silently lost title, boundary, zoning, aerial and
+roof measurement. `enrichFromLinz` retries with `streetOnly()` ("6 West
+Drive") plus the suburb; LINZ still refuses an ambiguous address. A saved
+report made WITHOUT `listing.linz` is not reused once the listing resolves to
+one (`hasPublicRecord` in reuse.ts), or the gap would be handed back forever.
+
 **`/api/analyze` answers a full analysis as a heartbeat stream, always HTTP 200.**
 A report takes three to five minutes and used to arrive as one JSON body with
 nothing sent before it. A Cloudflare tunnel cut every run at about two minutes

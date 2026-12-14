@@ -159,6 +159,43 @@ export function roofMaterialFromText(text: string | null | undefined): RoofMater
   return null;
 }
 
+/**
+ * The material from the roof's own findings, for when the analysis left the
+ * material FIELD empty. 6 West Drive (14 December 2026): the outside part of
+ * the analysis returned no material on any item, while the roof's evidence
+ * said "red-painted long-run corrugated steel roof" and the card read "Not
+ * valued: the photographs don't establish what the roof is made of".
+ *
+ * Stricter than the field: free text can mention a neighbour's roof or a past
+ * one, so it counts only if exactly ONE material is named across all of it.
+ * Two different materials means nothing is claimed, same as the field.
+ */
+export function roofMaterialFromEvidence(texts: (string | null | undefined)[]): RoofMaterialId | null {
+  const text = texts.filter(Boolean).join(" ");
+  if (!text) return null;
+  const found = new Set<RoofMaterialId>();
+  for (const [re, id] of MATERIAL_PATTERNS) {
+    // Same specificity order as the field: once a specific pattern has claimed
+    // the words, the generic steel/tile catch-alls must not add a second id.
+    if (re.test(text) && !(id === "longrun_galv" && [...found].some((f) => f.startsWith("longrun_") || f === "pressed_metal"))) found.add(id);
+  }
+  return found.size === 1 ? [...found][0] : null;
+}
+
+/**
+ * THE roof material, for the card and the headline alike: the material field
+ * when there is one (a field naming something we don't price stays unpriced),
+ * otherwise the roof's own evidence. One rule in one place, so the card and
+ * the total can't disagree about whether the roof is priced.
+ */
+export function roofMaterialFor(
+  field: string | null | undefined,
+  evidence: (string | null | undefined)[]
+): RoofMaterialId | null {
+  if (field && field.trim()) return roofMaterialFromText(field);
+  return roofMaterialFromEvidence(evidence);
+}
+
 /** Typical pitch by roof form, for when the photographs don't establish one. */
 export const TYPICAL_PITCH: Record<string, number> = {
   flat: 3,

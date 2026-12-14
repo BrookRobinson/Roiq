@@ -155,11 +155,35 @@ const LINZ_TITLE_TYPES: Record<string, TitleType> = {
  * Never called without a street number: `identifiesOneProperty` gates it, for
  * the same reason the web-search lookup is gated.
  */
+const ROAD_TYPES =
+  "Street|St|Road|Rd|Drive|Dr|Avenue|Ave|Lane|Ln|Place|Pl|Crescent|Cres|Terrace|Tce|Way|Grove|Close|Court|Ct|Highway|Hwy|Parade|Quay|Rise|Heights|Boulevard|Track|Esplanade|Mews|Square|Loop|Glade|Green|Row|Walk|Line|Valley Road";
+
+/**
+ * "6 West Drive Arahura Valley" → "6 West Drive". The number, at least one name
+ * word, then the FIRST road type, so "12 Lane Street" stays whole. Null when
+ * the address doesn't have that shape.
+ */
+export function streetOnly(address: string): string | null {
+  const m = address.trim().match(new RegExp(`^(\\d+[A-Za-z]?(?:/\\d+[A-Za-z]?)?\\s+\\S+(?:\\s+\\S+)*?\\s+(?:${ROAD_TYPES}))(?=[\\s,]|$)`, "i"));
+  return m ? m[1] : null;
+}
+
 async function enrichFromLinz(listing: ScrapedListing): Promise<ScrapedListing> {
   if (!identifiesOneProperty(listing.address)) return listing;
 
   const query = [listing.address, listing.suburb, listing.city].filter(Boolean).join(", ").trim();
-  const record = await lookupLinzPropertyRecord(query).catch(() => null);
+  let record = await lookupLinzPropertyRecord(query).catch(() => null);
+  // OneRoof sometimes runs the locality into the street: "6 West Drive Arahura
+  // Valley" (14 December 2026). LINZ can't match that, and the report lost its
+  // title, boundary, zoning, aerial and roof measurement. Retry with the street
+  // cut after its road type. LINZ still refuses an address that could be more
+  // than one property, so this can't land on the wrong house.
+  const street = listing.address ? streetOnly(listing.address) : null;
+  if (!record && street && street !== listing.address) {
+    const retry = [street, listing.suburb, listing.city].filter(Boolean).join(", ");
+    record = await lookupLinzPropertyRecord(retry).catch(() => null);
+    if (record) console.info(`[linz] "${listing.address}" matched as "${street}"`);
+  }
   listing.linz = record;
   if (!record) return listing;
 

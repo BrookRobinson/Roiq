@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const {
   valueRoof, roofArea, effectiveRoofAge, roofReplacementCost, estimatePerimeter,
-  isWithheld, ROOF_MATERIALS, TYPICAL_PITCH, roofMaterialFromText,
+  isWithheld, ROOF_MATERIALS, TYPICAL_PITCH, roofMaterialFromText, roofMaterialFromEvidence,
 } = await import(join(root, "lib/scoring/roof-value.ts"));
 
 let failures = 0;
@@ -139,6 +139,14 @@ check("an assumed pitch uses the form's typical", noPitch.area.pitchDegrees, TYP
 check("…and says it was assumed", /typical/.test(noPitch.area.workings[1]), true);
 const noAge = valueRoof({ material: "longrun_colorsteel", footprintM2: 150, now: NOW });
 check("an unknown age says the figure is a ceiling", /ceiling/.test(noAge.age.basis), true);
+
+console.log("\nmaterial from the roof's own evidence, when the field is empty");
+check("6 West Drive's evidence reads as long-run steel",
+  roofMaterialFromEvidence(["Photos 1, 19, 20 and 21 show a red-painted long-run corrugated steel roof in a traditional corrugated (sinusoidal) profile"]), "longrun_galv");
+check("Colorsteel named in the summary", roofMaterialFromEvidence([undefined, "Colorsteel long-run roof in good order"]), "longrun_colorsteel");
+check("two materials named, nothing claimed", roofMaterialFromEvidence(["Concrete tile roof, unlike the corrugated iron garage"]), null);
+check("no material words, nothing claimed", roofMaterialFromEvidence(["The roof looks tidy from the street"]), null);
+check("nothing to read", roofMaterialFromEvidence([undefined, null]), null);
 
 console.log("\nevery material is priced coherently");
 const bad = Object.entries(ROOF_MATERIALS).filter(([, m]) =>

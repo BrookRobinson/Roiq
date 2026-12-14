@@ -15,7 +15,7 @@ import { urgencyColor, urgencyLabel, type RenoControls } from "@/lib/property-ta
 import type { SubItem, ExtraDwelling, ShowerType, FloorType } from "@/lib/property-tab/types";
 import type { StoredReport, DocAnalysis } from "@/lib/report-store";
 import { loadReportPersona, saveReportPersona, saveReportDocs } from "@/lib/report-store";
-import { valueRoof, roofMaterialFromText } from "@/lib/scoring/roof-value";
+import { valueRoof, roofMaterialFor } from "@/lib/scoring/roof-value";
 import { valueItem, isItemWithheld } from "@/lib/scoring/item-value";
 import { IMPROVEMENT_BASE_COSTS } from "@/lib/scoring/improvement-values";
 import { applyRoomPhotos } from "@/lib/viewing/rooms";
@@ -608,7 +608,7 @@ export function RealReportView({
     out.set(
       "ext_roof",
       valueRoof({
-        material: roofMaterialFromText(shot?.material ?? roof.material),
+        material: roofMaterialFor(shot?.material ?? roof.material, [...(roof.conditionEvidence ?? []), roof.aiSummary]),
         footprintM2: siteLayout?.mainBuildingAreaSqm ?? null,
         // Only ever from a photograph that actually showed the slope. A null
         // falls back to the form's typical pitch and the card says it did.

@@ -57,6 +57,8 @@ export async function findReusableReport(opts: {
    * them again for something sitting on their own dashboard.
    */
   caller?: { userId: string | null; ownerKey: string | null };
+  /** Today's listing resolved to a LINZ record. */
+  hasPublicRecord?: boolean;
 }): Promise<ReusedReport | null> {
   const supabase = createAdminClient();
   if (!supabase) return null;
@@ -95,6 +97,12 @@ export async function findReusableReport(opts: {
       // report quotes photos by number, so a changed set makes every one of
       // those references wrong while the price check happily waves it through.
       const saved = row.report as unknown as StoredReport | null;
+      // A report written WITHOUT the public record, for a listing that now
+      // resolves to one, is missing its title, boundary, zoning, aerial and
+      // roof measurement. 6 West Drive (14 December 2026) was analysed while
+      // LINZ couldn't read its run-together address; reusing it would hand
+      // that gap back forever.
+      if (opts.hasPublicRecord && !saved?.listing?.linz) return false;
       return photosUnchanged(
         opts.photoUrls ?? [],
         saved?.listing?.photoUrls ?? [],
