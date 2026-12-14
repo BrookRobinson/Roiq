@@ -69,7 +69,7 @@ function rowToMapListing(r: MapListingRow): MapListing {
     listingType: (r.listing_type as MapListing["listingType"]) ?? null,
     roiqScore: score,
     // No score, no valuation — on the way OUT as well as in. See valuationForScore().
-    roiqValuation: valuationForScore(r.roiq_valuation, r.asking_price, score),
+    roiqValuation: valuationForScore(r.roiq_valuation, r.asking_price, score, r.land_area_sqm),
     medianPerSqm: null,
     repairAllowance: r.repair_allowance ?? 0,
     repairBreakdown: breakdown,

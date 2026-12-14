@@ -19,7 +19,7 @@
 // Imports the TypeScript module directly; needs Node 22.6+ for type stripping.
 
 import { registerHooks } from "node:module";
-import { existsSync } from "node:fs";
+import { statSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -30,7 +30,7 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 // does neither, which is why verify scripts have so far only been able to load
 // the dependency-free modules. With this, any lib module is testable.
 const resolveFile = (base) =>
-  [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts")].find((p) => existsSync(p) && !p.endsWith("/"));
+  [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts")].find((p) => statSync(p, { throwIfNoEntry: false })?.isFile());
 
 registerHooks({
   resolve(specifier, context, next) {
@@ -129,13 +129,22 @@ check("−25% is red", hb({ roiqValuation: 600_000 }).colour, "red");
 check("exactly on asking is orange, not unvalued", hb({ roiqValuation: 800_001 }).colour, "orange");
 
 // ── 4. Investor mode never needed a valuation ───────────────────────────
+console.log("\nfarmland — never a valuation on the map");
+check("489 ha farm pin is withheld", valuationForScore(355_619_060, 4_050_000, 586, 4_893_866), null);
+check("a 1,200 m² section keeps its figure", valuationForScore(650_000, 599_000, 592, 1_200), 650_000);
+check("a 15 ha lifestyle block keeps its figure", valuationForScore(1_100_000, 990_000, 600, 150_000), 1_100_000);
+check("no land area recorded keeps its figure", valuationForScore(650_000, 599_000, 592, null), 650_000);
+
 console.log("\ninvestor mode — untouched by a missing valuation");
 const withVal = inv({});
 const without = inv({ roiqValuation: null });
 check("same net profit", without.netProfit, withVal.netProfit);
 check("same colour", without.colour, withVal.colour);
 check("same marker %", without.pct, withVal.pct);
-check("still a real verdict", ["green", "orange", "red"].includes(without.colour), true);
+// Since 20260929_map_finance a pin's investor return IS its report's Financial
+// tab, so a pin with no finance record (as here) shows NO investor figure
+// rather than a simpler sum of its own.
+check("no finance record, no investor verdict", [without.colour, without.pct, without.investorAvailable], ["unvalued", null, false]);
 
 console.log(
   failures === 0

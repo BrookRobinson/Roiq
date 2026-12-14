@@ -8,6 +8,7 @@
 import { isScorable } from "@/lib/scoring/investment";
 import { investorFromPin } from "./pin-finance";
 import type { MapListing, UserVariables, MapMode, DealColour, PinColour, ComputedListing } from "./types";
+import { FARM_LAND_SQM } from "@/lib/property/farm";
 
 // ±15% bands for green / orange / red (both modes, per spec).
 const BAND = 15;
@@ -49,9 +50,15 @@ export function realValuation(valuation: number | null, askingPrice: number | nu
 export function valuationForScore(
   valuation: number | null,
   askingPrice: number | null,
-  score: number | null
+  score: number | null,
+  landAreaSqm: number | null = null
 ): number | null {
   if (!isScorable(score)) return null;
+  // A farm is refused at the door now, but reports run before that rule left
+  // pins behind: 217 Poerua Valley Road (489 ha) carried $355,619,060 against
+  // a $4,050,000 asking price and topped "Best deals for you" at +8,681%. Same
+  // reasoning as the zero score: the rows exist, so refuse on the way out.
+  if (landAreaSqm != null && landAreaSqm > FARM_LAND_SQM) return null;
   return realValuation(valuation, askingPrice);
 }
 
