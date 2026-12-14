@@ -983,6 +983,39 @@ function mergeAnalysis(into: RawAnalysis, next: RawAnalysis, seen: Set<string>):
   into.location_penalties ??= next.location_penalties;
 }
 
+/**
+ * A connection that drops MID-ANSWER. The SDK retries a request that fails
+ * before the answer starts, but not a stream cut part-way: Node reports that as
+ * a bare "terminated" (or a socket reset), and with three parts streaming for
+ * ~2 minutes each, one drop used to fail the whole report with that one word
+ * on screen (361 Kaniere Road, 14 December 2026).
+ */
+export function isDroppedStream(err: unknown): boolean {
+  const msg = err instanceof Error ? `${err.message} ${(err as { cause?: { code?: string; message?: string } }).cause?.code ?? ""} ${(err as { cause?: { message?: string } }).cause?.message ?? ""}` : String(err);
+  return /\bterminated\b|ECONNRESET|socket hang up|UND_ERR_SOCKET|other side closed|premature close|Connection error/i.test(msg);
+}
+
+const STREAM_ATTEMPTS = 3;
+
+async function withDroppedStreamRetry<T>(label: string, run: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await run();
+    } catch (err) {
+      if (!isDroppedStream(err) || attempt >= STREAM_ATTEMPTS) {
+        if (isDroppedStream(err)) {
+          throw new Error(
+            `The connection to the ${PRODUCT_NAME} analysis service kept dropping part-way through. Nothing was charged; please try again in a minute.`
+          );
+        }
+        throw err;
+      }
+      console.warn(`[analyze] ${label}: connection dropped mid-answer (${err instanceof Error ? err.message : err}); retrying, attempt ${attempt + 1} of ${STREAM_ATTEMPTS}`);
+      await new Promise((r) => setTimeout(r, 2000 * attempt));
+    }
+  }
+}
+
 async function callAnalysis(
   client: Anthropic,
   listing: ScrapedListing,
@@ -1003,7 +1036,7 @@ async function callAnalysis(
   // Stream and assemble the final message. A full report at this max_tokens
   // would exceed the SDK's 10-minute non-streaming guard on a slow (Tier-1)
   // key, so we must stream — `.finalMessage()` returns the assembled result.
-  const resp = await client.messages
+  const resp = await withDroppedStreamRetry(part ?? "analysis", () => client.messages
     .stream({
       model: VISION_MODEL,
       max_tokens: MAX_OUTPUT_TOKENS,
@@ -1017,7 +1050,7 @@ async function callAnalysis(
       tool_choice: { type: "tool", name: ANALYSIS_TOOL_NAME },
       messages: [{ role: "user", content }],
     })
-    .finalMessage();
+    .finalMessage());
 
   const toolUse = resp.content.find(
     (b): b is Anthropic.ToolUseBlock => b.type === "tool_use" && b.name === ANALYSIS_TOOL_NAME
