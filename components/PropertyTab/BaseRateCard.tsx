@@ -130,6 +130,17 @@ export function BaseRateCard({ shell }: { shell: ShellWorkings }) {
                     : shell.age.basis}
                 </div>
               </>
+            ) : shell.ageFromCondition && shell.blendedCondition != null ? (
+              <>
+                <div className="text-[13px] font-medium" style={{ color: "var(--text-primary)" }}>
+                  Build year not stated · presenting as ~{presents} years
+                </div>
+                <div className="text-[12px] mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                  The listing doesn&apos;t say when the house was built, so the age is read from how the rest of
+                  the house presents: the components average {shell.blendedCondition}/10. A house whose visible
+                  parts are well kept has usually been looked after behind the linings too.
+                </div>
+              </>
             ) : (
               <div className="text-[13px]" style={{ color: "var(--warn)" }}>
                 No build year is known, so the structure is treated as new. That will overstate it; treat the
@@ -152,7 +163,7 @@ export function BaseRateCard({ shell }: { shell: ShellWorkings }) {
             </div>
             <div className="text-[12px] mt-1" style={{ color: "var(--text-secondary)" }}>
               A timber frame and its services have an economic life of about {shell.lifeYears} years
-              {shell.buildYear ? `, and this one is about ${Math.round(used * 100)}% of the way through it` : ""}.
+              {shell.buildYear || shell.ageFromCondition ? `, and this one is about ${Math.round(used * 100)}% of the way through it` : ""}.
             </div>
             <div className="text-[12px] mt-0.5" style={{ color: shell.atResidual ? "var(--text-primary)" : "var(--text-muted)" }}>
               {shell.atResidual

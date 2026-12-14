@@ -205,13 +205,20 @@ export function comparablesRange(args: { total: number; sampleSize?: number | nu
   return finish(args.total, part.plusMinusNZD, [part]);
 }
 
+/** A part's label as it reads mid-sentence. It used to print "most of all the what the photos showed". */
+function rangeNoun(label: string): string {
+  if (label === "What the photos showed") return "what the photos showed";
+  if (label === "Not photographed (estimated)") return "what wasn't photographed";
+  return `the ${label.toLowerCase()}`;
+}
+
 function finish(total: number, plusMinus: number, parts: RangePart[]): ValuationRange {
   const sorted = [...parts].sort((a, b) => b.plusMinusNZD - a.plusMinusNZD);
   const pct = total > 0 ? plusMinus / total : 0;
   const top = sorted[0];
   const share = top && plusMinus > 0 ? top.plusMinusNZD / sorted.reduce((s, p) => s + p.plusMinusNZD, 0) : 0;
   const summary = top
-    ? `±${Math.round(pct * 100)}%, ${share >= 0.6 ? "mostly" : "most of all"} the ${top.label.toLowerCase()}: ${top.reason}.`
+    ? `±${Math.round(pct * 100)}%, ${share >= 0.6 ? "mostly" : "largely"} from ${rangeNoun(top.label)}: ${top.reason}.`
     : `±${Math.round(pct * 100)}%.`;
   return {
     low: Math.round(total - plusMinus),

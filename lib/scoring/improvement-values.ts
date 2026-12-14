@@ -28,7 +28,7 @@
 
 import { SCORING_MODEL } from "./model";
 import { SPEC_MULTIPLIER, conditionFactor } from "./valuation";
-import { effectiveAge, shellLifeRemaining, actionFor, SHELL_LIFE_YEARS, SHELL_RESIDUAL, type EffectiveAge, type Action } from "./depreciation.ts";
+import { effectiveAge, componentAge, shellLifeRemaining, actionFor, SHELL_LIFE_YEARS, SHELL_RESIDUAL, type EffectiveAge, type Action } from "./depreciation.ts";
 import { valueItem, isItemWithheld } from "./item-value.ts";
 import { valueRoof, roofMaterialFromText, isWithheld as isRoofWithheld } from "./roof-value.ts";
 import type { SpecTier, SubItem, ShowerType, FloorType } from "@/lib/property-tab/types";
@@ -335,6 +335,8 @@ export interface ShellWorkings {
   age: EffectiveAge;
   /** The 1–10 read the components present at, RCN-weighted, which moves the age. */
   blendedCondition: number | null;
+  /** No build year was known, so the age was read from blendedCondition. Optional: older saved reports lack it. */
+  ageFromCondition?: boolean;
   lifeYears: number;
   residual: number;
   /** Share of the cost-new still there, 0–1, after the residual floor. */
@@ -623,12 +625,19 @@ export function valueImprovementItems(args: {
   const blendedScore = Math.max(1, Math.min(10, (blendedCond - 0.3) / 0.07));
   const year = (args.now ?? new Date()).getFullYear();
   const shellChronYears = args.buildYear ? Math.max(0, year - args.buildYear) : 0;
-  const shellAge = effectiveAge({
-    chronologicalYears: shellChronYears,
-    conditionScore: args.buildYear ? blendedScore : null,
-    noun: "structure",
-  });
-  const shellLifeFactor = args.buildYear ? shellLifeRemaining(shellAge.effectiveYears) : 1;
+  // With no build year, the age is read from how the rest of the house
+  // presents, the same rule componentAge() applies to any item with no dates.
+  // It used to be treated as NEW, so a house whose listing doesn't state a year
+  // (361 Kaniere Road, 14 December 2026) carried its frame at full cost new:
+  // an overstatement, the one direction a buyer's report must not be wrong in.
+  // Only when nothing at all was assessed is there no building to read from.
+  const ageFromCondition = !args.buildYear && wRcn > 0;
+  const shellAge = args.buildYear
+    ? effectiveAge({ chronologicalYears: shellChronYears, conditionScore: blendedScore, noun: "structure" })
+    : ageFromCondition
+    ? componentAge({ buildYear: null, conditionScore: Math.round(blendedScore * 10) / 10, expectedLifeYears: SHELL_LIFE_YEARS, noun: "structure" })
+    : effectiveAge({ chronologicalYears: 0, conditionScore: null, noun: "structure" });
+  const shellLifeFactor = args.buildYear || ageFromCondition ? shellLifeRemaining(shellAge.effectiveYears) : 1;
   const structureCost = Math.round(BASE_SHELL_RATE * floor);
   const roughIn = floor > 0 ? ROUGH_IN_BASE + ROUGH_IN_PER_BATHROOM * baths : 0;
   const shellCostNew = structureCost + roughIn;
@@ -645,11 +654,12 @@ export function valueImprovementItems(args: {
     costNew: shellCostNew,
     buildYear: args.buildYear ?? null,
     age: shellAge,
-    blendedCondition: args.buildYear && wRcn > 0 ? Math.round(blendedScore * 10) / 10 : null,
+    blendedCondition: wRcn > 0 ? Math.round(blendedScore * 10) / 10 : null,
+    ageFromCondition,
     lifeYears: SHELL_LIFE_YEARS,
     residual: SHELL_RESIDUAL,
     remainingFraction: shellLifeFactor,
-    atResidual: !!args.buildYear && 1 - shellAge.effectiveYears / SHELL_LIFE_YEARS <= SHELL_RESIDUAL,
+    atResidual: (!!args.buildYear || ageFromCondition) && 1 - shellAge.effectiveYears / SHELL_LIFE_YEARS <= SHELL_RESIDUAL,
     value: shellValue,
   };
 

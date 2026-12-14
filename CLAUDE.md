@@ -1515,6 +1515,13 @@ sets the cost NEW and is never a discount on the value; an ungraded spec is the
 card and the headline can't be fed different inputs. `verify:estimated-value`
 asserts the sums agree.
 
+**No build year means the frame is aged from the house, not treated as new.**
+When the listing states no year, the shell's age is read from the blended
+condition of everything assessed (`componentAge`, the rule for any undated
+item). It used to be valued at full cost new: 361 Kaniere Road carried
+$131,300 of frame where $84,557 is the honest figure. Only when nothing at all
+was assessed is it treated as new, with the "ceiling" warning.
+
 **Urgent action is its own step; age can't carry it.** Condition moves the age,
 which is right for wear, but a one-year-old door smashed with a crowbar has used
 one year of life and is worth $0, and a sound roof with lifted sheets needs a
