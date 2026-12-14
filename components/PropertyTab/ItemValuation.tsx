@@ -46,6 +46,7 @@ export function ItemValuation({ v, lead, second, evidence = [] }: {
   // Defects first, in the warning colour; then the rest of what was seen. A
   // line the defect already says is not repeated.
   const merged = mergeEvidence(v.concerns, evidence);
+  const isRoof = "area" in v;
   const o = (lead ? 1 : 0) + (second ? 1 : 0);
   return (
     <div className="space-y-3">
@@ -53,16 +54,20 @@ export function ItemValuation({ v, lead, second, evidence = [] }: {
       {second && <Step n={lead ? 2 : 1} title={second.title}>{second.body}</Step>}
       <Step n={1 + o} title="Material">
         <div className="text-[13px] font-medium" style={{ color: "var(--text-primary)" }}>
-          {v.material.label}
+          {/* An empty material FIELD is not the same as photos that show
+              nothing: on 6 West Drive the analysis left the field blank while
+              the evidence below named the cladding as timber weatherboard. */}
+          {v.material.id === "unknown" && evidence.length > 0
+            ? "Not given separately. The visual evidence below describes it."
+            : v.material.label}
         </div>
-        {v.material.note && (
-          <div className="text-[12px] mt-0.5" style={{ color: "var(--text-muted)" }}>
-            {v.material.note}
+        {/* Only the roof is priced from its material; every other item's cost
+            is the same whatever it's made of, so the line would be untrue. */}
+        {isRoof && (
+          <div className="text-[11px] mt-1" style={{ color: "var(--text-muted)" }}>
+            Everything below is priced from this. A different material is a different number.
           </div>
         )}
-        <div className="text-[11px] mt-1" style={{ color: "var(--text-muted)" }}>
-          Everything below is priced from this. A different material is a different number.
-        </div>
       </Step>
 
       {/* The evidence the condition and the age rest on — wear AND signs of
@@ -74,11 +79,18 @@ export function ItemValuation({ v, lead, second, evidence = [] }: {
 
       <Step n={3 + o} title="Estimated age">
         <div className="text-[13px] font-medium" style={{ color: "var(--text-primary)" }}>
-          ~{v.age.chronologicalYears} years
-          {v.age.effectiveYears !== v.age.chronologicalYears && (
-            <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>
-              {" "}· presenting as {v.age.effectiveYears}
-            </span>
+          {v.age.chronologicalYears === 0 && v.age.effectiveYears > 0 ? (
+            // No dates at all: "~0 years · presenting as 22.2" read as a brand-new item.
+            <>Age not stated · presenting as ~{Math.round(v.age.effectiveYears)} years</>
+          ) : (
+            <>
+              ~{v.age.chronologicalYears} years
+              {Math.round(v.age.effectiveYears) !== Math.round(v.age.chronologicalYears) && (
+                <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>
+                  {" "}· presenting as {Math.round(v.age.effectiveYears)}
+                </span>
+              )}
+            </>
           )}
         </div>
         <div className="text-[12px] mt-0.5" style={{ color: "var(--text-secondary)" }}>
@@ -88,6 +100,14 @@ export function ItemValuation({ v, lead, second, evidence = [] }: {
 
       <Step n={4 + o} title="Material end life">
         <LifeBar life={v.life} />
+        {/* A general note about how long this KIND of item lasts. It used to sit
+            under Material, where "Weatherboard at the long end, monolithic
+            plaster at the short" read as a description of this house. */}
+        {v.material.note && (
+          <div className="text-[12px] mt-1" style={{ color: "var(--text-muted)" }}>
+            {v.material.note}
+          </div>
+        )}
       </Step>
 
       <Step n={5 + o} title="Action">
