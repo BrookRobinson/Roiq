@@ -395,6 +395,16 @@ export async function scrapeGeneric(url: string, portal: SupportedPortal): Promi
   // description is the one place a vendor lists work the photos cannot show, so
   // a short one is treated as a heading and the real text is hunted for.
   const HEADLINE_MAX = 200;
+  // OneRoof's newer pages (seen 14 December 2026) don't render the body as
+  // paragraphs at all: it ships inside the page's embedded app data as
+  // `"description":"<p>…</p>"`. 361 Kaniere Road went to the analysis with its
+  // 30-character headline because the paragraph hunt below found nothing.
+  if (portal === "oneroof" && (!listing.description || listing.description.length < HEADLINE_MAX)) {
+    const body = oneRoofEmbeddedDescription(html, url);
+    if (body && body.length > (listing.description?.length ?? 0)) {
+      listing.description = [listing.description, body].filter(Boolean).join("\n\n").slice(0, 4000);
+    }
+  }
   if (!listing.description || listing.description.length < HEADLINE_MAX) {
     const body = longestParagraphBlock($);
     if (body && body.length > (listing.description?.length ?? 0)) {
@@ -478,6 +488,31 @@ function longestParagraphBlock($: cheerio.CheerioAPI): string | null {
 }
 
 /** The text inside the page's first <h1> — the property address on every portal. */
+/**
+ * The listing body from OneRoof's embedded app data (`self.__next_f.push`).
+ * Only a description whose own record carries THIS listing's slug is taken, so
+ * a "similar homes" card can never lend its text to the subject property.
+ */
+export function oneRoofEmbeddedDescription(html: string, url: string): string | null {
+  const slug = url.match(/oneroof\.co\.nz\/property\/([^?#]+?)\/?(?:[?#]|$)/)?.[1];
+  if (!slug) return null;
+  let data = "";
+  for (const m of html.matchAll(/self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)/g)) {
+    try { data += JSON.parse(`"${m[1]}"`); } catch { /* a chunk that won't decode is skipped */ }
+  }
+  let best: string | null = null;
+  for (const m of data.matchAll(/"description":("(?:[^"\\]|\\.)*")/g)) {
+    const before = data.slice(Math.max(0, (m.index ?? 0) - 2000), m.index);
+    if (!before.includes(slug)) continue;
+    let raw: string;
+    try { raw = JSON.parse(m[1]); } catch { continue; }
+    if (!/<p[\s>]/i.test(raw)) continue;
+    const text = stripHtml(raw.replace(/<\/p>|<br\s*\/?>/gi, "\n")).replace(/\n{3,}/g, "\n\n").trim();
+    if (text.length > (best?.length ?? 0)) best = text;
+  }
+  return best;
+}
+
 /**
  * The suburb in a OneRoof listing URL — `/property/west-coast/hokitika/172-park-street/L0mT8`
  * gives "Hokitika", `/property/auckland/mount-eden/…` gives "Mount Eden". Null

@@ -2237,6 +2237,15 @@ listings still parse; a listing that has come off the market serves OneRoof's
 property PROFILE instead (no asking price, no description, an estimate shown as
 `price`), so never test the scraper on an old URL and read its gaps as a bug.
 
+**Some OneRoof pages ship the description only in their embedded app data**
+(seen 14 December 2026): `"description":"<p>…"` inside `self.__next_f.push`,
+with no paragraphs in the HTML, so 361 Kaniere Road reached the analysis with
+its 30-character headline. `oneRoofEmbeddedDescription()` reads it, taking only
+a description whose own record carries THIS listing's URL slug, so a "similar
+homes" card can't lend the subject its text. **`/api/scrape` does not run the
+LINZ lookup**; only the analyse flow (`resolveListing`) does, so a missing
+`linz` on a scrape result is not a LINZ failure.
+
 **`/api/analyze` answers a full analysis as a heartbeat stream, always HTTP 200.**
 A report takes three to five minutes and used to arrive as one JSON body with
 nothing sent before it. A Cloudflare tunnel cut every run at about two minutes
