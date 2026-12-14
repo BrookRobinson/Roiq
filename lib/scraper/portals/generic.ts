@@ -283,9 +283,17 @@ export async function scrapeGeneric(url: string, portal: SupportedPortal): Promi
   }
 
   // Build year
+  // Whole words on both sides, and "c." needs its dot. It used to accept a bare
+  // "c" with no boundary, so the photo URL `…/1953dc996d5bc1804b07….jpg` read as
+  // "c 1804": 361 Kaniere Road (14 December 2026) was valued as a house built in
+  // 1804, 222 years old, on a page where OneRoof's own yearBuild is null. Only
+  // the visible TEXT is searched, never URLs or script data, and a year in the
+  // future is refused.
   if (!listing.buildYear) {
-    const m = html.match(/(?:built|year\s*built|circa|c\.?)\s*([12][0-9]{3})/i);
-    if (m) listing.buildYear = parseYear(m[1]);
+    const text = stripHtml(html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " "));
+    const m = text.match(/\b(?:year\s*built|built(?:\s+in)?|circa|c\.)[:\s]*(?:the\s+)?\b(1[89][0-9]{2}|20[0-9]{2})\b/i);
+    const year = m ? parseInt(m[1], 10) : null;
+    if (year && year <= new Date().getFullYear()) listing.buildYear = year;
   }
 
   // Decade built. OneRoof's property-data panel publishes "Decade Built / 1950s"
