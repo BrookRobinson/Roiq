@@ -10,6 +10,7 @@
 // Client + server safe — types and pure functions only.
 // ============================================================
 
+import { keepaliveFor } from "@/lib/http/keepalive";
 import type { StoredReport } from "@/lib/report-store";
 import { labourMultiplierFor } from "@/lib/labour-rates";
 import type { ScrapedListing } from "@/lib/scraper/types";
@@ -140,11 +141,12 @@ export function contributionFrom(report: StoredReport): ReportContribution {
 export function contributeToMap(report: StoredReport): void {
   if (!isPublicListing(report.listing)) return;
   try {
+    const body = JSON.stringify(contributionFrom(report));
     void fetch("/api/map/from-report", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(contributionFrom(report)),
-      keepalive: true, // survives the navigation to /report/[id]
+      body,
+      keepalive: keepaliveFor(body), // see lib/http/keepalive.ts
     }).catch(() => {
       /* the report is what matters; the pin is a bonus */
     });

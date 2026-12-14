@@ -10,6 +10,7 @@
 // The two copies are merged once, on load (./merge.ts), because the night-before
 // laptop and the open-home phone both hold real answers.
 
+import { keepaliveFor } from "@/lib/http/keepalive";
 import { EMPTY_VIEWING, type ViewingAnswer, type ViewingState } from "./status";
 import type { ItemPhotoAnalysis } from "./photo-types";
 import { mergeViewing } from "./merge";
@@ -75,11 +76,12 @@ function queueSync(reportId: string, state: ViewingState): void {
 /** Send the WHOLE state. See the note on deletions in ./merge.ts. */
 async function pushViewing(reportId: string, state: ViewingState): Promise<void> {
   try {
+    const body = JSON.stringify({ viewing: state });
     await fetch(`/api/reports/${reportId}/viewing`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ viewing: state }),
-      keepalive: true, // survives the tab being closed mid-write
+      body,
+      keepalive: keepaliveFor(body), // see lib/http/keepalive.ts
     });
   } catch {
     /* No signal at the property. The device's copy stands and the next

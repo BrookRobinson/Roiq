@@ -97,6 +97,13 @@ somebody deciding what to bid on a house.
   same thing to the first keystroke. Use them rather than a raw `<input
   type="number">` with `value={someNumber}`.
 
+- **A `keepalive` fetch over 64 KiB is refused by the browser** before it is
+  sent, as a rejected promise that fire-and-forget callers swallow. A report is
+  ~200 KB, so no report reached the database from late August to 14 December
+  2026: dashboard, reuse and quota all silently stopped while every report
+  still rendered from sessionStorage. Use `keepaliveFor(body)`
+  (`lib/http/keepalive.ts`), never a bare `keepalive: true`.
+
 ## Where things live
 
 | Path | What |

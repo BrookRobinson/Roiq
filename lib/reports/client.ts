@@ -6,6 +6,7 @@
 // the database is away. The server copy is what makes a report outlive the tab.
 // ============================================================
 
+import { keepaliveFor } from "@/lib/http/keepalive";
 import type { StoredReport } from "@/lib/report-store";
 
 /**
@@ -15,11 +16,12 @@ import type { StoredReport } from "@/lib/report-store";
  */
 export function persistReport(report: StoredReport): void {
   try {
+    const body = JSON.stringify(report);
     void fetch("/api/reports", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(report),
-      keepalive: true, // survives the navigation to /report/[id]
+      body,
+      keepalive: keepaliveFor(body), // see lib/http/keepalive.ts
     }).catch(() => {
       /* the report still renders from sessionStorage */
     });
